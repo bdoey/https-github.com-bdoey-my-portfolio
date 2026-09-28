@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>BANK AI Gateway</title>
+  <meta name="description" content="A reference architecture and interactive demo for routing a bank's AI traffic through one governed LiteLLM gateway, with PII masking, private routing to Azure OpenAI and AWS Bedrock, and per-request cost and audit records.">
+  <meta property="og:title" content="BANK AI Gateway">
+  <meta property="og:description" content="Reference architecture and interactive demo: one governed front door for every AI request in a bank.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='6' fill='%230A6B66'/%3E%3Cpath d='M9 16h14M16 9v14' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    try { const t = localStorage.getItem('gw-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+</head>
+<body>
+
+<header class="site">
+  <div class="site-in">
+    <a class="brand" href="#architecture"><span class="mark" aria-hidden="true"></span>AI Gateway <span class="brand-sub">for BANK</span></a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#architecture" data-view="architecture">Architecture</a>
+      <a href="#demo" data-view="demo">Send a request</a>
+      <a href="#console" data-view="console">Admin console</a>
+    </nav>
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Switch between light and dark theme">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="4.2"/><path d="M10 1.8v2.2M10 16v2.2M1.8 10h2.2M16 10h2.2M4.2 4.2l1.6 1.6M14.2 14.2l1.6 1.6M4.2 15.8l1.6-1.6M14.2 5.8l1.6-1.6"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+
+<!-- =========================== ARCHITECTURE =========================== -->
+<div class="view arch-view" id="view-architecture">
+
+  <header class="intro">
+    <p class="eyebrow">Reference architecture · interactive demo</p>
+    <h1>One front door for every AI request at BANK</h1>
+    <p class="lede">
+      How should a bank put AI tools in front of its whole workforce, make sure they are used well and affordably, and add guardrails without slowing people down? This is the design I would start from. Every model call, from every tool, passes through one gateway built on LiteLLM. Identity, data protection, routing, cost tracking, and audit are then enforced once, in one place, instead of being rebuilt inside every application.
+    </p>
+    <p class="disclaimer">BANK stands in for any regulated bank. This is a concept design with simulated data and does not describe any real institution's systems.</p>
+    <dl class="facts">
+      <div><dt>Entry point</dt><dd>One OpenAI-compatible endpoint that every tool and app calls</dd></div>
+      <div><dt>Models</dt><dd>Azure OpenAI, AWS Bedrock, and BANK-hosted open-weight models</dd></div>
+      <div><dt>Data</dt><dd>PII masked inside BANK before any prompt reaches a provider</dd></div>
+      <div><dt>Cost</dt><dd>Every request tagged to a person, team, cost center, and use case</dd></div>
+    </dl>
+    <div class="cta-row">
+      <a class="cta" href="#demo">Send a test request through it <span aria-hidden="true">→</span></a>
+      <a class="cta ghost" href="#console">Open the admin console <span aria-hidden="true">→</span></a>
+    </div>
+  </header>
+
+  <figure>
+    <div class="diagram" id="arch-diagram">
+      <svg id="gw-svg" class="arch" viewBox="0 0 1200 752" role="img" aria-label="Architecture diagram. Four kinds of internal callers (developer tools, an employee assistant, business apps and agents, and data science workloads) send requests over HTTPS to one AI gateway, LiteLLM Proxy, inside the BANK network. Enterprise SSO supplies identity. The gateway runs six steps: identify, authorize and budget, protect the prompt, route, check the response, and meter and record. Step 4 routes to Azure OpenAI over Private Endpoint, AWS Bedrock over PrivateLink, or BANK-hosted models over the internal network. Only masked prompts leave BANK. The gateway uses Postgres for keys and spend, Redis for rate counters and cache, and a key vault for provider credentials. Step 6 sends one record per request to the SIEM and audit archive, metrics and traces, and cost and chargeback reporting. Direct calls to public AI sites are blocked at the egress proxy.">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="ah-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="ah-a" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="ah-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah-g" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+
+        <!-- Zones -->
+        <polygon class="zone-bank" points="12,36 904,36 904,352 1188,352 1188,736 12,736"/>
+        <rect class="zone-cloud" x="924" y="36" width="264" height="300" rx="4"/>
+        <text class="zl" x="28" y="60">BANK NETWORK</text>
+        <text class="zl" x="940" y="60">CLOUD MODEL PROVIDERS</text>
+        <text class="s" x="940" y="77">BANK-owned tenants · US regions</text>
+
+        <!-- Callers -->
+        <text class="zl" x="28" y="144">WHO CALLS IT</text>
+        <g id="c-dev" class="dz">
+          <rect class="box" x="28" y="156" width="176" height="56" rx="4"/>
+          <text class="t" x="42" y="180">Developer tools</text>
+          <text class="s" x="42" y="198">IDE &amp; CLI assistants</text>
+        </g>
+        <g id="c-assist" class="dz">
+          <rect class="box" x="28" y="226" width="176" height="56" rx="4"/>
+          <text class="t" x="42" y="250">Employee assistant</text>
+          <text class="s" x="42" y="268">chat, drafting, search</text>
+        </g>
+        <g id="c-apps" class="dz">
+          <rect class="box" x="28" y="296" width="176" height="56" rx="4"/>
+          <text class="t" x="42" y="320">Apps &amp; agents</text>
+          <text class="s" x="42" y="338">disputes, servicing, ops</text>
+        </g>
+        <g id="c-ds" class="dz">
+          <rect class="box" x="28" y="366" width="176" height="56" rx="4"/>
+          <text class="t" x="42" y="390">Data science</text>
+          <text class="s" x="42" y="408">notebooks, batch, evals</text>
+        </g>
+
+        <path id="e-bus" class="edge dz" d="M204,184 H222 M204,254 H222 M204,324 H222 M204,394 H222 M222,184 V394"/>
+        <path id="e-in" class="edge dz" d="M222,237 H294" marker-end="url(#ah)"/>
+        <text class="el dz" id="l-in" x="246" y="229" text-anchor="middle">HTTPS</text>
+
+        <!-- Blocked side door -->
+        <g class="dz">
+          <path class="blocked" d="M222,394 V588 H207" marker-end="url(#ah-g)"/>
+          <text class="elg" x="212" y="484" text-anchor="end">direct calls to</text>
+          <text class="elg" x="212" y="499" text-anchor="end">public AI sites</text>
+          <rect class="box-guard" x="28" y="560" width="176" height="56" rx="4"/>
+          <text class="t" x="42" y="584">Egress proxy</text>
+          <text class="sg" x="42" y="602">blocks them outright</text>
+        </g>
+
+        <!-- Identity -->
+        <g id="k-idp" class="dz">
+          <rect class="box" x="284" y="72" width="372" height="46" rx="4"/>
+          <text class="t" x="300" y="91">Enterprise SSO</text>
+          <text class="s" x="300" y="108">e.g., Entra ID · directory groups map to teams</text>
+        </g>
+        <path id="e-idp" class="edge dz" d="M600,118 V208" marker-end="url(#ah)"/>
+        <text class="el dz" id="l-idp" x="608" y="141">JWT + groups</text>
+
+        <!-- Gateway -->
+        <rect class="gw" x="276" y="150" width="388" height="458" rx="6"/>
+        <text class="gt" x="296" y="179">AI Gateway · LiteLLM Proxy</text>
+        <text class="s" x="296" y="197">3+ stateless replicas across 2 regions</text>
+
+        <g id="st-1" class="st dz">
+          <rect class="step" x="296" y="210" width="348" height="54" rx="4"/>
+          <circle class="badge" cx="318" cy="237" r="11"/><text class="bt" x="318" y="241">1</text>
+          <text class="t" x="338" y="233">Identify</text>
+          <text class="s" x="338" y="251">virtual key or SSO → user, team, cost center</text>
+          <text class="sres" id="sr-1" x="632" y="233" text-anchor="end"></text>
+        </g>
+        <g id="st-2" class="st dz">
+          <rect class="step" x="296" y="274" width="348" height="54" rx="4"/>
+          <circle class="badge" cx="318" cy="301" r="11"/><text class="bt" x="318" y="305">2</text>
+          <text class="t" x="338" y="297">Authorize &amp; budget</text>
+          <text class="s" x="338" y="315">model allow-list · rate limits · spend cap</text>
+          <text class="sres" id="sr-2" x="632" y="297" text-anchor="end"></text>
+        </g>
+        <g id="st-3" class="st dz">
+          <rect class="step-g" x="296" y="338" width="348" height="54" rx="4"/>
+          <circle class="badge-g" cx="318" cy="365" r="11"/><text class="bt" x="318" y="369">3</text>
+          <text class="t" x="338" y="361">Protect the prompt</text>
+          <text class="s" x="338" y="379">mask PII · block card numbers &amp; secrets</text>
+          <text class="sres" id="sr-3" x="632" y="361" text-anchor="end"></text>
+        </g>
+        <g id="st-4" class="st dz">
+          <rect class="step" x="296" y="402" width="348" height="54" rx="4"/>
+          <circle class="badge" cx="318" cy="429" r="11"/><text class="bt" x="318" y="433">4</text>
+          <text class="t" x="338" y="425">Route</text>
+          <text class="s" x="338" y="443">alias → deployment · balance · fail over</text>
+          <text class="sres" id="sr-4" x="632" y="425" text-anchor="end"></text>
+        </g>
+        <g id="st-5" class="st dz">
+          <rect class="step-g" x="296" y="466" width="348" height="54" rx="4"/>
+          <circle class="badge-g" cx="318" cy="493" r="11"/><text class="bt" x="318" y="497">5</text>
+          <text class="t" x="338" y="489">Check the response</text>
+          <text class="s" x="338" y="507">scan output · restore masked values</text>
+          <text class="sres" id="sr-5" x="632" y="489" text-anchor="end"></text>
+        </g>
+        <g id="st-6" class="st dz">
+          <rect class="step" x="296" y="530" width="348" height="54" rx="4"/>
+          <circle class="badge" cx="318" cy="557" r="11"/><text class="bt" x="318" y="561">6</text>
+          <text class="t" x="338" y="553">Meter &amp; record</text>
+          <text class="s" x="338" y="571">tokens · cost · latency · guardrail actions</text>
+          <text class="sres" id="sr-6" x="632" y="553" text-anchor="end"></text>
+        </g>
+
+        <!-- Routing to models -->
+        <path id="e-r-main" class="route dz" d="M644,429 H720"/>
+        <path id="e-r-hosted" class="route dz" d="M720,429 H942" marker-end="url(#ah-a)"/>
+        <path id="e-r-azure" class="route dz" d="M720,429 V130 H942" marker-end="url(#ah-a)"/>
+        <path id="e-r-bedrock" class="route dz" d="M720,429 V222 H942" marker-end="url(#ah-a)"/>
+        <text class="ela dz" id="l-azure" x="830" y="122" text-anchor="middle">Private Endpoint</text>
+        <text class="ela dz" id="l-bedrock" x="830" y="214" text-anchor="middle">PrivateLink</text>
+        <text class="ela dz" id="l-hosted" x="830" y="421" text-anchor="middle">internal network</text>
+
+        <g id="p-azure" class="dz">
+          <rect class="box" x="944" y="92" width="224" height="76" rx="4"/>
+          <text class="t" x="960" y="115">Azure OpenAI</text>
+          <text class="s" x="960" y="133">BANK subscription, US regions</text>
+          <text class="s" x="960" y="150">GPT-family models</text>
+        </g>
+        <text id="azure-429" class="x429" x="1156" y="115" text-anchor="end">429 throttled</text>
+        <g id="p-bedrock" class="dz">
+          <rect class="box" x="944" y="184" width="224" height="76" rx="4"/>
+          <text class="t" x="960" y="207">AWS Bedrock</text>
+          <text class="s" x="960" y="225">BANK account, US regions</text>
+          <text class="s" x="960" y="242">Claude, Llama, Nova, Mistral</text>
+        </g>
+        <g class="dz">
+          <text class="sg" x="944" y="287">Only masked prompts leave BANK.</text>
+          <text class="s" x="944" y="303">Private connectivity and TLS 1.2+;</text>
+          <text class="s" x="944" y="319">no path over the public internet.</text>
+        </g>
+        <g id="p-hosted" class="dz">
+          <rect class="box" x="944" y="391" width="224" height="76" rx="4"/>
+          <text class="t" x="960" y="414">BANK-hosted models</text>
+          <text class="s" x="960" y="432">open-weight models on BANK GPUs</text>
+          <text class="s" x="960" y="449">for the most sensitive data</text>
+        </g>
+
+        <!-- Records out -->
+        <path id="e-rec" class="edge dz" d="M644,557 H840 M840,530 V674"/>
+        <path id="e-k1" class="edge dz" d="M840,530 H942" marker-end="url(#ah)"/>
+        <path id="e-k2" class="edge dz" d="M840,602 H942" marker-end="url(#ah)"/>
+        <path id="e-k3" class="edge dz" d="M840,674 H942" marker-end="url(#ah)"/>
+        <text class="el dz" id="l-rec" x="742" y="549" text-anchor="middle">record per request</text>
+
+        <g id="k-siem" class="dz">
+          <rect class="box" x="944" y="500" width="224" height="60" rx="4"/>
+          <text class="t" x="960" y="525">SIEM &amp; audit archive</text>
+          <text class="s" x="960" y="543">immutable, retention-managed</text>
+        </g>
+        <g id="k-metrics" class="dz">
+          <rect class="box" x="944" y="572" width="224" height="60" rx="4"/>
+          <text class="t" x="960" y="597">Metrics &amp; traces</text>
+          <text class="s" x="960" y="615">OpenTelemetry → dashboards, alerts</text>
+        </g>
+        <g id="k-cost" class="dz">
+          <rect class="box" x="944" y="644" width="224" height="60" rx="4"/>
+          <text class="t" x="960" y="669">Cost &amp; chargeback</text>
+          <text class="s" x="960" y="687">spend by team, use case, model</text>
+        </g>
+
+        <!-- Gateway state -->
+        <g id="k-pg" class="dz">
+          <path class="edge" d="M336,608 V646" marker-end="url(#ah)"/>
+          <text class="el" x="343" y="632">spend</text>
+          <rect class="box" x="276" y="648" width="120" height="72" rx="4"/>
+          <text class="t" x="290" y="672">Postgres</text>
+          <text class="s" x="290" y="690">keys, budgets,</text>
+          <text class="s" x="290" y="706">spend ledger</text>
+        </g>
+        <g id="k-redis" class="dz">
+          <path class="edge" d="M470,608 V646" marker-end="url(#ah)"/>
+          <text class="el" x="477" y="632">counts</text>
+          <rect class="box" x="410" y="648" width="120" height="72" rx="4"/>
+          <text class="t" x="424" y="672">Redis</text>
+          <text class="s" x="424" y="690">rate counters,</text>
+          <text class="s" x="424" y="706">response cache</text>
+        </g>
+        <g id="k-vault" class="dz">
+          <path class="edge" d="M604,648 V610" marker-end="url(#ah)"/>
+          <text class="el" x="611" y="632">creds</text>
+          <rect class="box" x="544" y="648" width="120" height="72" rx="4"/>
+          <text class="t" x="558" y="672">Key vault</text>
+          <text class="s" x="558" y="690">provider creds,</text>
+          <text class="s" x="558" y="706">encryption keys</text>
+        </g>
+
+        <circle id="packet" class="packet" r="7" cx="0" cy="0"/>
+      </svg>
+    </div>
+    <figcaption>
+      <b>Figure 1.</b> Every tool calls one gateway. Each request passes six checks in order, reaches a model only over a private connection, and comes back through step 5 before the caller sees it. Amber marks where data is protected. No provider API keys are handed out to employees or apps; they hold gateway-issued keys that can be scoped, capped, and revoked.
+    </figcaption>
+  </figure>
+
+  <section>
+    <div class="section-head">
+      <h2>What happens to every request</h2>
+      <p>The six steps in the gateway, and the LiteLLM features that implement each one. <a href="#demo">Watch them run on a live request.</a></p>
+    </div>
+    <ol class="steps">
+      <li>
+        <span class="n">1</span>
+        <h3>Identify the caller</h3>
+        <p>People sign in through enterprise SSO. Apps and agents use gateway-issued virtual keys. Either way, the gateway resolves a user, team, and cost center before anything else runs.</p>
+        <span class="cfg">virtual keys · teams · SSO</span>
+      </li>
+      <li>
+        <span class="n">2</span>
+        <h3>Authorize and check budget</h3>
+        <p>The team's allow-list decides which models it may call. Rate limits and a spend cap stop runaway scripts and surprise bills.</p>
+        <span class="cfg">team models · tpm_limit / rpm_limit · max_budget</span>
+      </li>
+      <li class="g">
+        <span class="n">3</span>
+        <h3>Protect the prompt</h3>
+        <p>A PII detector finds names, SSNs, and account, customer, and case numbers and swaps them for placeholders. Card numbers and credentials block the request, since they have no reason to leave.</p>
+        <span class="cfg">Presidio guardrail, pre_call · custom recognizers · secret detection</span>
+      </li>
+      <li>
+        <span class="n">4</span>
+        <h3>Route to a model</h3>
+        <p>Callers ask for an alias such as <code>standard</code> or <code>advanced</code>. The gateway picks a healthy deployment, spreads load, and fails over to the other provider when one is down or throttled.</p>
+        <span class="cfg">model aliases · routing_strategy · fallbacks · retries</span>
+      </li>
+      <li class="g">
+        <span class="n">5</span>
+        <h3>Check the response</h3>
+        <p>The output is scanned before the caller sees it. Placeholders are swapped back to the original values so the employee gets a usable answer.</p>
+        <span class="cfg">post_call guardrails · output_parse_pii</span>
+      </li>
+      <li>
+        <span class="n">6</span>
+        <h3>Meter and record</h3>
+        <p>Tokens, cost, latency, the model actually served, and every guardrail action go into one record per request, streamed to the SIEM and dashboards.</p>
+        <span class="cfg">spend logs · OpenTelemetry · turn_off_message_logging</span>
+      </li>
+    </ol>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>How customer data is handled</h2>
+      <p>A model does not need to know who the customer is to draft a letter. Masking happens inside BANK, so the only text that crosses the network boundary has the identifiers removed.</p>
+    </div>
+    <figure>
+      <ol class="flow">
+        <li>
+          <div class="who"><h3>1 · Employee sends</h3><span class="chip">inside BANK</span></div>
+          <p class="sample">Draft a reply to customer <mark class="pii">Maria Alvarez</mark> (customer #<mark class="pii">04417290</mark>, SSN <mark class="pii">123-45-6789</mark>) confirming dispute <mark class="pii">DSP-88213</mark> was resolved in her favor.</p>
+        </li>
+        <li class="out">
+          <div class="who"><h3>2 · Provider receives</h3><span class="chip leaves">leaves BANK</span></div>
+          <p class="sample">Draft a reply to customer <span class="ph">&lt;PERSON_1&gt;</span> (customer #<span class="ph">&lt;CUSTOMER_ID_1&gt;</span>, SSN <span class="ph">&lt;US_SSN_1&gt;</span>) confirming dispute <span class="ph">&lt;CASE_ID_1&gt;</span> was resolved in her favor.</p>
+        </li>
+        <li class="out">
+          <div class="who"><h3>3 · Provider returns</h3><span class="chip leaves">outside BANK</span></div>
+          <p class="sample">Dear <span class="ph">&lt;PERSON_1&gt;</span>, thank you for your patience. Dispute <span class="ph">&lt;CASE_ID_1&gt;</span> was resolved in your favor, and the credit is now final…</p>
+        </li>
+        <li>
+          <div class="who"><h3>4 · Employee sees</h3><span class="chip">inside BANK</span></div>
+          <p class="sample">Dear <mark class="pii">Maria Alvarez</mark>, thank you for your patience. Dispute <mark class="pii">DSP-88213</mark> was resolved in your favor, and the credit is now final…</p>
+        </li>
+      </ol>
+      <figcaption>
+        <b>Figure 2.</b> Example with made-up data. The map from placeholder to real value lives only in gateway memory for the life of the request and is never written to a log or sent out. Customer numbers and case IDs are the bank's own formats, so they need custom recognizers; an off-the-shelf detector would miss them.
+      </figcaption>
+    </figure>
+
+    <dl class="defs">
+      <dt>In transit</dt>
+      <dd>TLS 1.2 or higher on every hop, with mutual TLS between services inside the cluster. Traffic reaches Azure through Private Endpoints and AWS through PrivateLink, so prompts never travel the public internet.</dd>
+      <dt>At rest</dt>
+      <dd>The Postgres spend database, any persisted Redis data, and the log archive are encrypted with bank-managed keys held in Key Vault or KMS and rotated on a schedule.</dd>
+      <dt>Keys and secrets</dt>
+      <dd>Provider credentials live only in the vault and the gateway. Where possible the gateway authenticates with managed identity on Azure and IAM roles on AWS instead of static keys. Employees and apps hold scoped virtual keys that can be revoked in one step.</dd>
+      <dt>Provider commitments</dt>
+      <dd>Azure OpenAI and Bedrock both state that customer prompts are not used to train their models. Confirm each provider's abuse-monitoring retention and apply for exemptions where the data requires it.</dd>
+      <dt>Residency and retention</dt>
+      <dd>Only US-region deployments are registered in the gateway, so nothing can be routed elsewhere. Log retention follows the bank's records policy, and restricted-tier requests keep metadata without any prompt text.</dd>
+    </dl>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Cost you can trace to a team</h2>
+      <p>Because every call passes through step 6, AI spend stops being one line on a cloud invoice. It becomes a table you can group by team, use case, model, or person, and a set of limits that act before the bill arrives. <a href="#console">See it in the admin console.</a></p>
+    </div>
+    <div class="cost-grid">
+      <figure>
+<pre class="record"><span class="k">request_id    </span> <span class="v">req_01J8Z3K4</span>
+<span class="k">time          </span> 2026-09-25T14:02:11-04:00
+<span class="k">user          </span> e204118
+<span class="k">team          </span> card-disputes
+<span class="k">cost_center   </span> CC-4410
+<span class="k">use_case      </span> dispute-letter-drafting
+<span class="k">data_tier     </span> <span class="g">restricted</span>
+<span class="k">model_alias   </span> standard
+<span class="k">model_served  </span> <span class="v">azure / eastus2 / gpt-5-mini</span>
+<span class="k">fallback_used </span> false
+<span class="k">tokens_in/out </span> 412 / 236
+<span class="k">cost_usd      </span> 0.0006
+<span class="k">latency_ms    </span> 1140
+<span class="k">pii_masked    </span> <span class="g">PERSON, CUSTOMER_ID, US_SSN, CASE_ID</span>
+<span class="k">prompt_text   </span> <span class="g">not stored (restricted tier)</span></pre>
+        <figcaption><b>Figure 3.</b> One record per request, with illustrative values. This single row answers who used which model, for what, at what cost, and what the guardrails did.</figcaption>
+      </figure>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Control</th><th>What it prevents</th></tr></thead>
+          <tbody>
+            <tr><td>Monthly budget per team and key, with an alert at 80%</td><td>Surprise bills and pilots that quietly grow</td></tr>
+            <tr><td>Rate limits on requests and tokens per minute</td><td>An agent stuck in a loop burning through calls</td></tr>
+            <tr><td>Model tiers behind aliases, cheapest capable model by default</td><td>Premium models used for routine work</td></tr>
+            <tr><td>Caching of repeated requests</td><td>Paying twice for the same answer</td></tr>
+            <tr><td>Cost-center and use-case tags on every call</td><td>Spend nobody can attribute, and it makes chargeback possible</td></tr>
+            <tr><td>Cost per completed task as the headline metric</td><td>Chasing a lower token price while outcomes get worse</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Guardrails sized to the data</h2>
+      <p>The quickest way to lose control of AI is to make the approved path slower than pasting into a public chatbot. So the controls scale with how sensitive the data is, and the strictest rules apply only where they are needed.</p>
+    </div>
+    <div class="table-scroll">
+      <table class="tiers">
+        <thead>
+          <tr><th>Data tier</th><th>Typical work</th><th>Models allowed</th><th>At the gateway</th><th>How teams get access</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><div class="tier-name">Internal<span class="tier-tag">low</span></div></td>
+            <td>Coding help, summarizing policy documents, drafting</td>
+            <td>Any approved model</td>
+            <td>Mask PII if found; log metadata and masked text</td>
+            <td>Self-service through an SSO group</td>
+          </tr>
+          <tr>
+            <td><div class="tier-name">Confidential<span class="tier-tag mid">medium</span></div></td>
+            <td>Internal reporting, vendor documents, business data without customer details</td>
+            <td>Approved cloud models in US regions</td>
+            <td>Mask PII; block credentials and secrets</td>
+            <td>Team onboarding with a named owner</td>
+          </tr>
+          <tr>
+            <td><div class="tier-name">Restricted<span class="tier-tag high">customer NPI</span></div></td>
+            <td>Card disputes, customer servicing, lending support</td>
+            <td>BANK-hosted models, or cloud deployments approved for masked customer data</td>
+            <td>Mask or block; card numbers always blocked; output scanned; no prompt text logged</td>
+            <td>Use-case review through model risk management</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <ul class="principles">
+      <li><b>Mask by default, block rarely.</b> Masking lets the work continue. Blocking is for data that has no reason to leave, such as card numbers and passwords.</li>
+      <li><b>When a request is blocked, say why and how to get access.</b> A clear message produces fewer workarounds than a silent failure.</li>
+      <li><b>Measure over-masking.</b> Track guardrail hit rates and false positives per team. Masking the wrong words is a productivity cost and gets treated like any other defect.</li>
+      <li><b>Close the side door last.</b> Blocking public AI sites at the egress proxy works once the gateway is the easier option. Done earlier, it pushes people toward personal devices.</li>
+    </ul>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Rolling it out</h2>
+      <p>Each phase has an exit test, so the next one starts on evidence rather than on a date.</p>
+    </div>
+    <ol class="phases">
+      <li>
+        <span class="ph-n">Phase 1 · Pilot</span>
+        <h3>One team, one provider</h3>
+        <p>A single team on Azure OpenAI with read-only use cases. Baseline usage, latency, and cost.</p>
+        <p class="exit"><b>Exit when</b> gateway overhead is measured and acceptable, and every request reaches the SIEM.</p>
+      </li>
+      <li>
+        <span class="ph-n">Phase 2 · Harden</span>
+        <h3>Guardrails and failover</h3>
+        <p>PII masking with bank-specific recognizers, tested on a labeled set of de-identified internal text. Add Bedrock with automatic failover. Turn on budgets and alerts.</p>
+        <p class="exit"><b>Exit when</b> PII detection meets an agreed recall target and failover has been tested.</p>
+      </li>
+      <li>
+        <span class="ph-n">Phase 3 · Scale</span>
+        <h3>Self-service onboarding</h3>
+        <p>Teams join by SSO group under tier-based policies. Monthly cost reports go to each cost center.</p>
+        <p class="exit"><b>Exit when</b> most AI traffic runs through the gateway and all spend is attributed.</p>
+      </li>
+      <li>
+        <span class="ph-n">Phase 4 · Default</span>
+        <h3>The only path</h3>
+        <p>Block direct access to public AI endpoints. Feed gateway records into model risk reviews as evidence of how each model is actually used.</p>
+        <p class="exit"><b>Exit when</b> model reviews draw on gateway data instead of self-reported usage.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Risks to plan for</h2>
+      <p>Putting everything through one gateway concentrates risk as well as control.</p>
+    </div>
+    <ul class="risks">
+      <li>
+        <h3>It becomes a single point of failure</h3>
+        <p>Run several stateless replicas across two regions behind a load balancer, keep Postgres and Redis highly available, and let the router fail over between providers.</p>
+      </li>
+      <li>
+        <h3>It becomes a high-value target</h3>
+        <p>The gateway holds every provider credential and sees every prompt. Keep it on the private network only, put the admin console behind SSO with role-based access, and review routing and guardrail changes the way code is reviewed.</p>
+      </li>
+      <li>
+        <h3>Open-source supply chain</h3>
+        <p>LiteLLM moves fast, and in March 2026 two releases published to PyPI were compromised to steal credentials. Pin versions, build images from verified source into an internal registry, scan them, and promote upgrades through normal change control.</p>
+      </li>
+      <li>
+        <h3>PII detection is never perfect</h3>
+        <p>Detectors miss some identifiers and over-mask others. Measuring precision and recall on de-identified internal text, and tuning recognizers as formats change, is ongoing data science work.</p>
+      </li>
+      <li>
+        <h3>Every inline check adds latency</h3>
+        <p>Keep the checks in the request path fast. Heavier evaluation, such as LLM-based content review, can run asynchronously on a sample for the internal tier.</p>
+      </li>
+      <li>
+        <h3>Licensing, and what the bank already runs</h3>
+        <p>Admin SSO, role-based access, audit logs, and per-team guardrails are in LiteLLM's enterprise tier. If the bank already operates an API gateway with AI features, the same design may be cheaper to build there.</p>
+      </li>
+    </ul>
+    <p class="note">Product names like Entra ID, Key Vault, and KMS are examples. The design holds whichever identity provider, SIEM, and key store a bank already has approved.</p>
+    <div class="cta-row">
+      <a class="cta" href="#demo">Send a test request <span aria-hidden="true">→</span></a>
+      <a class="cta ghost" href="#console">Open the admin console <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+</div>
+
+<!-- =========================== DEMO =========================== -->
+<div class="view demo-view" id="view-demo" hidden>
+  <header class="demo-head">
+    <p class="eyebrow">Interactive demo</p>
+    <h1>Send a request through the gateway</h1>
+    <p class="lede">Pick an example or write your own prompt, then watch each of the six checks run. Everything happens in your browser: nothing you type leaves this page, and the model's reply is simulated.</p>
+  </header>
+
+  <section class="card composer" aria-label="Compose a request">
+    <div class="presets" role="group" aria-label="Examples" id="presets"></div>
+    <div class="comp-grid">
+      <div class="comp-main">
+        <label for="prompt">Prompt</label>
+        <textarea id="prompt" rows="4" spellcheck="false"></textarea>
+        <div class="detected" id="detected" aria-live="polite"></div>
+      </div>
+      <div class="comp-side">
+        <label for="caller">Caller</label>
+        <select id="caller"></select>
+        <label for="alias">Model alias</label>
+        <select id="alias"></select>
+        <label class="check" for="throttle"><input type="checkbox" id="throttle"> Simulate Azure throttling (HTTP 429)</label>
+        <button type="button" class="primary" id="send">Send through the gateway</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="diagram" id="demo-diagram"></div>
+
+  <div class="trace-grid">
+    <section class="card" aria-labelledby="trace-h">
+      <h2 id="trace-h">What each step did</h2>
+      <ol class="trace" id="trace"></ol>
+    </section>
+    <section class="card outcome" aria-labelledby="out-h">
+      <h2 id="out-h">Result</h2>
+      <div id="outcome"></div>
+    </section>
+  </div>
+</div>
+
+<!-- =========================== CONSOLE =========================== -->
+<div class="view console-view" id="view-console" hidden>
+  <header class="top">
+    <div class="brand-col">
+      <p class="eyebrow">Admin console · simulated data</p>
+      <h1>Who uses AI, on which models, at what cost</h1>
+      <p class="sub">Every number here is built from the one record per request that the gateway writes. Requests you send from the demo show up at the top of the audit log.</p>
+    </div>
+    <div class="meta">
+      <span class="sample">Simulated data</span>
+      <span>Data through Sep 25, 2026 · 14:05 ET · refreshed every 5 min</span>
+    </div>
+  </header>
+
+  <div class="filters" role="toolbar" aria-label="Filters for the whole console">
+    <div class="seg" role="group" aria-label="Date range">
+      <button type="button" id="range-7" data-range="7">Last 7 days</button>
+      <button type="button" id="range-30" data-range="30">Last 30 days</button>
+      <button type="button" id="range-90" data-range="90">Last 90 days</button>
+    </div>
+    <label class="field" for="team-filter">Team
+      <select id="team-filter"></select>
+    </label>
+    <span class="scope" id="scope"></span>
+  </div>
+
+  <section class="kpis" id="kpis" aria-label="Summary"></section>
+
+  <section class="card" aria-labelledby="att-h">
+    <div class="card-head">
+      <h2 id="att-h">Needs attention</h2>
+      <span class="hint">Raised automatically from gateway records</span>
+    </div>
+    <ul class="alerts" id="alerts"></ul>
+  </section>
+
+  <div class="row">
+    <section class="card span-8" aria-labelledby="spend-h">
+      <div class="card-head">
+        <h2 id="spend-h">Spend by day, by provider</h2>
+        <button type="button" class="btn" id="spend-view" aria-controls="spend-table">Show table</button>
+      </div>
+      <ul class="legend" id="spend-legend"></ul>
+      <div class="chart-wrap" id="spend-chart"></div>
+      <div class="table-view" id="spend-table" hidden></div>
+    </section>
+
+    <section class="card span-4" aria-labelledby="bud-h">
+      <div class="card-head">
+        <h2 id="bud-h">September budgets</h2>
+        <span class="hint">Month to date · 5 days left</span>
+      </div>
+      <ul class="budgets" id="budgets"></ul>
+    </section>
+  </div>
+
+  <div class="row">
+    <section class="card span-6" aria-labelledby="mod-h">
+      <div class="card-head">
+        <h2 id="mod-h">Models in use</h2>
+        <span class="hint" id="mod-hint"></span>
+      </div>
+      <div class="table-scroll" id="models"></div>
+    </section>
+
+    <section class="card span-6" aria-labelledby="who-h">
+      <div class="card-head">
+        <h2 id="who-h">Who uses it most</h2>
+        <div class="tabs" role="tablist" aria-label="Group by">
+          <button type="button" role="tab" id="who-teams" aria-controls="who">Teams</button>
+          <button type="button" role="tab" id="who-people" aria-controls="who">People and apps</button>
+        </div>
+      </div>
+      <div class="table-scroll" id="who" role="tabpanel"></div>
+      <p class="note-s" id="who-note"></p>
+    </section>
+  </div>
+
+  <div class="row">
+    <section class="card span-4" aria-labelledby="gr-h">
+      <div class="card-head">
+        <h2 id="gr-h">Guardrails</h2>
+        <span class="hint">Steps 3 and 5 of the gateway</span>
+      </div>
+      <div class="gstats" id="gstats"></div>
+      <p class="sub-h">What was masked</p>
+      <div class="ents" id="ents"></div>
+      <p class="sub-h">Why requests were blocked</p>
+      <div class="reasons" id="reasons"></div>
+      <p class="note-s">Blocked requests cost $0. They stop at the gateway and never reach a model.</p>
+    </section>
+
+    <section class="card span-8" aria-labelledby="au-h">
+      <div class="card-head">
+        <h2 id="au-h">Audit log</h2>
+        <span class="hint">Latest requests. Select a row to see its full record.</span>
+      </div>
+      <div class="audit-controls">
+        <div class="chips" role="group" aria-label="Filter by guardrail outcome" id="audit-chips"></div>
+        <input type="search" id="audit-q" placeholder="Search caller, team, model, ID" aria-label="Search the audit log">
+      </div>
+      <div class="table-scroll" id="audit"></div>
+      <div class="audit-foot">
+        <span id="audit-count"></span>
+        <button type="button" class="btn" id="audit-more">Show 12 more</button>
+      </div>
+    </section>
+  </div>
+
+  <footer class="about">
+    <div>
+      <h3>Where the numbers come from</h3>
+      <p>Gateway spend logs in Postgres and OpenTelemetry traces, refreshed every five minutes. Totals reconcile to the Azure and AWS invoices each month.</p>
+    </div>
+    <div>
+      <h3>Who can see what</h3>
+      <p>Admins and cost-center owners see teams and models. Person-level views need the auditor role, and every lookup is written to the same audit log.</p>
+    </div>
+    <div>
+      <h3>What this page never shows</h3>
+      <p>Prompt or response text. The console runs entirely on metadata, so it can be shared with finance and team leads without exposing customer data.</p>
+    </div>
+  </footer>
+</div>
+
+</main>
+
+<footer class="site-foot">
+  <p>Concept design and interactive demo. BANK is a placeholder for any regulated bank, and all data is simulated. Built with plain HTML, CSS, and JavaScript.</p>
+</footer>
+
+<script src="data.js"></script>
+<script src="console.js"></script>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
